@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inventory Scanner</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#111827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Inventory">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+/* ── Tokens ─────────────────────────────────────────── */
+:root {
+  --bg:       #F8F9FB;
+  --surface:  #FFFFFF;
+  --dark:     #111827;
+  --mid:      #374151;
+  --muted:    #6B7280;
+  --border:   #E5E7EB;
+  --blue:     #2563EB;
+  --blue-dk:  #1D4ED8;
+  --lblue:    #EFF6FF;
+  --green:    #16A34A;
+  --lgreen:   #F0FDF4;
+  --red:      #DC2626;
+  --lred:     #FEF2F2;
+  --amber:    #D97706;
+  --lamber:   #FFFBEB;
+  --radius:   14px;
+  --radius-sm:8px;
+}
+
+/* ── Reset ──────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-tap-highlight-color: transparent; }
+body {
+  font-family: -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--dark);
+  max-width: 430px;
+  margin: 0 auto;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Sticky header ──────────────────────────────────── */
+header {
+  background: var(--dark);
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+.header-logo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.header-logo .icon {
+  width: 30px; height: 30px;
+  background: var(--blue);
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px;
+}
+.header-logo .name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: -.2px;
+}
+.header-logo .name span { color: #93C5FD; }
+
+/* Connection status pill — the signature element */
+#conn-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .3px;
+  text-transform: uppercase;
+  background: rgba(255,255,255,0.08);
+  color: #9CA3AF;
+  border: 1px solid rgba(255,255,255,0.10);
+}
+#conn-pill.connected {
+  background: rgba(22,163,74,0.18);
+  color: #4ADE80;
+  border-color: rgba(74,222,128,0.25);
+}
+#conn-pill.error {
+  background: rgba(220,38,38,0.18);
+  color: #FCA5A5;
+  border-color: rgba(252,165,165,0.25);
+}
+.pill-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+#conn-pill.connected .pill-dot { animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+
+/* ── Main scroll area ───────────────────────────────── */
+main { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 12px; padding-bottom: 32px; }
+
+/* ── Cards ──────────────────────────────────────────── */
+.card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06), 0 0 0 1px rgba(0,0,0,0.04);
+  overflow: hidden;
+}
+.card-head {
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+}
+.card-head-left { display: flex; align-items: center; gap: 8px; }
+.card-head-icon {
+  width: 28px; height: 28px;
+  border-radius: 7px;
+  background: var(--lblue);
+  color: var(--blue);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.card-head-icon.green { background: var(--lgreen); color: var(--green); }
+.card-head-icon.red   { background: var(--lred);   color: var(--red); }
+.card-title { font-size: 13px; font-weight: 700; color: var(--dark); }
+.card-body { padding: 16px; }
+
+/* ── Instructions accordion ─────────────────────────── */
+.how-toggle {
+  background: none; border: none; cursor: pointer;
+  font-size: 12px; font-weight: 600; color: var(--blue);
+  padding: 0; width: auto; margin: 0; display: flex; align-items: center; gap: 4px;
+}
+.how-toggle .chevron { transition: transform .2s; display: inline-block; }
+.how-toggle.open .chevron { transform: rotate(180deg); }
+#how-body {
+  padding: 0 16px;
+  overflow: hidden;
+  transition: max-height .3s ease;
+}
+.how-steps { display: flex; flex-direction: column; gap: 0; padding-bottom: 16px; }
+.how-step {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.how-step:last-child { border-bottom: none; }
+.step-num {
+  width: 22px; height: 22px;
+  background: var(--dark);
+  color: #fff;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.step-content { flex: 1; }
+.step-title { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
+.step-desc  { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.step-tag {
+  display: inline-block; font-size: 10px; font-weight: 700;
+  padding: 2px 6px; border-radius: 4px; margin-top: 4px;
+  text-transform: uppercase; letter-spacing: .4px;
+}
+.tag-blue   { background: var(--lblue);   color: var(--blue); }
+.tag-green  { background: var(--lgreen);  color: var(--green); }
+
+/* ── Form controls ──────────────────────────────────── */
+.field { margin-bottom: 14px; }
+.field:last-child { margin-bottom: 0; }
+.field label {
+  display: block;
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .5px; color: var(--muted);
+  margin-bottom: 5px;
+}
+.field input {
+  width: 100%; border: 1.5px solid var(--border);
+  border-radius: var(--radius-sm); padding: 10px 12px;
+  font-size: 14px; color: var(--dark); background: var(--surface);
+  outline: none; transition: border-color .15s;
+}
+.field input:focus { border-color: var(--blue); }
+.field input[readonly] { background: var(--bg); color: var(--muted); }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+
+/* ── Buttons ────────────────────────────────────────── */
+.btn {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  width: 100%; padding: 12px 16px;
+  border: none; border-radius: var(--radius-sm);
+  font-size: 14px; font-weight: 700;
+  cursor: pointer; transition: background .15s, opacity .15s;
+}
+.btn:disabled { opacity: .45; cursor: default; }
+.btn + .btn { margin-top: 8px; }
+.btn-primary  { background: var(--blue);    color: #fff; }
+.btn-primary:not(:disabled):hover  { background: var(--blue-dk); }
+.btn-outline  { background: var(--surface); color: var(--dark); border: 1.5px solid var(--border); }
+.btn-outline:not(:disabled):hover  { background: var(--bg); }
+.btn-danger   { background: var(--lred);    color: var(--red); }
+.btn-success  { background: var(--lgreen);  color: var(--green); }
+.btn-sm { padding: 7px 12px; font-size: 12px; width: auto; margin: 0; }
+
+/* ── Inline button row ──────────────────────────────── */
+.btn-pair { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+
+/* ── Connection card ────────────────────────────────── */
+.conn-hint {
+  font-size: 12px; color: var(--muted);
+  line-height: 1.5; margin-top: 10px;
+  padding: 10px 12px; background: var(--bg);
+  border-radius: var(--radius-sm); border-left: 3px solid var(--blue);
+}
+#test-result {
+  margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-sm);
+  font-size: 13px; font-weight: 600; display: none; line-height: 1.4;
+}
+#test-result.ok  { background: var(--lgreen); color: var(--green); }
+#test-result.err { background: var(--lred);   color: var(--red); }
+#test-result.warn{ background: var(--lamber); color: var(--amber); }
+
+/* ── Scan mode toggle ───────────────────────────────── */
+.seg-control {
+  display: grid; grid-template-columns: 1fr 1fr;
+  background: var(--bg); border-radius: var(--radius-sm);
+  padding: 3px; gap: 3px; margin-bottom: 14px;
+}
+.seg-btn {
+  padding: 9px; border: none; border-radius: 6px; cursor: pointer;
+  font-size: 13px; font-weight: 700;
+  background: transparent; color: var(--muted);
+  transition: background .15s, color .15s;
+}
+.seg-btn.active {
+  background: var(--surface);
+  color: var(--dark);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.10);
+}
+
+/* ── Scan card inner layout ──────────────────────────── */
+/* Portrait: stack naturally */
+#scan-card-body { display: block; }
+#scan-right-col { margin-top: 0; }
+.seg-control { margin-bottom: 14px; }
+
+/* ── Camera viewport ────────────────────────────────── */
+#reader { width: 100%; border-radius: var(--radius-sm); overflow: hidden; }
+#reader video { display: block; width: 100%; }
+
+/* ── Landscape orientation — side-by-side scanner layout ── */
+@media (orientation: landscape) and (max-height: 500px) {
+  body { max-width: 100%; }
+
+  /* Shrink sticky header */
+  header { padding: 8px 16px; }
+  .header-logo .icon { width: 24px; height: 24px; font-size: 12px; }
+  .header-logo .name { font-size: 13px; }
+  #conn-pill { font-size: 10px; padding: 4px 8px; }
+
+  /* Reduce main padding */
+  main { padding: 8px 12px; gap: 8px; padding-bottom: 16px; }
+
+  /* Scan card body: side-by-side */
+  #scan-card-body {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    align-items: start;
+  }
+
+  /* Camera fills left column, capped to viewport height */
+  #reader {
+    max-height: calc(100dvh - 80px);
+    width: 100%;
+  }
+
+  /* Right column stacks mode toggle + status */
+  #scan-right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 2px;
+  }
+  .seg-control { margin-bottom: 0; }
+  #scan-status { margin-top: 0; }
+
+  /* HW box tighter in landscape */
+  #hw-box { padding: 12px 8px; gap: 6px; }
+  .hw-icon-ring { width: 44px; height: 44px; font-size: 20px; }
+  .hw-title { font-size: 13px; }
+  .hw-desc  { font-size: 11px; }
+
+  /* Hide how-to in landscape (not enough vertical space) */
+  #how-card { display: none; }
+
+  /* Reduce card padding globally */
+  .card-body { padding: 10px 12px; }
+  .card-head { padding: 8px 12px; }
+}
+
+/* ── HW scanner area ────────────────────────────────── */
+#hw-box {
+  display: none;
+  flex-direction: column; align-items: center;
+  gap: 10px; padding: 28px 16px 20px;
+  text-align: center;
+}
+.hw-icon-ring {
+  width: 64px; height: 64px; border-radius: 50%;
+  background: var(--lblue);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 28px; margin-bottom: 2px;
+}
+.hw-title { font-size: 15px; font-weight: 700; }
+.hw-desc  { font-size: 13px; color: var(--muted); line-height: 1.5; max-width: 260px; }
+.hw-status {
+  display: flex; align-items: center; gap: 7px;
+  padding: 8px 14px; border-radius: 99px;
+  background: var(--bg); border: 1px solid var(--border);
+  font-size: 12px; font-weight: 600; color: var(--muted);
+  cursor: pointer; margin-top: 4px;
+}
+.hw-status.live {
+  background: var(--lgreen); border-color: #BBF7D0; color: var(--green);
+}
+.hw-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--muted); flex-shrink: 0;
+}
+.hw-status.live .hw-dot {
+  background: var(--green);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+#hw-input { position: absolute; opacity: 0; height: 1px; width: 1px; }
+
+/* ── Scan status bar ────────────────────────────────── */
+#scan-status {
+  margin-top: 12px; padding: 10px 14px;
+  border-radius: var(--radius-sm); font-size: 13px;
+  text-align: center; font-weight: 500;
+  background: var(--bg); color: var(--muted);
+  transition: background .2s, color .2s;
+}
+#scan-status.ok  { background: var(--lgreen); color: var(--green); font-weight: 700; }
+#scan-status.bad { background: var(--lred);   color: var(--red); }
+
+/* ── Transaction form card ──────────────────────────── */
+#form-card { display: none; border: 2px solid var(--blue); }
+#form-card .card-head { background: var(--lblue); border-bottom-color: #BFDBFE; }
+
+/* IN/OUT toggle */
+.type-seg {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 8px; margin-bottom: 14px;
+}
+.type-btn {
+  padding: 13px; border: 2px solid var(--border);
+  border-radius: var(--radius-sm); background: var(--surface);
+  font-size: 15px; font-weight: 700; cursor: pointer;
+  color: var(--muted); transition: all .15s;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+#type-in.active  { border-color: var(--green); background: var(--lgreen); color: var(--green); }
+#type-out.active { border-color: var(--red);   background: var(--lred);   color: var(--red); }
+
+/* Scanned product badge */
+.product-badge {
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  display: flex; align-items: center; gap: 10px;
+}
+.product-badge-icon {
+  width: 36px; height: 36px; border-radius: 8px;
+  background: var(--dark); color: #fff;
+  font-size: 16px; display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.product-badge-sku  { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+.product-badge-name { font-size: 14px; font-weight: 700; color: var(--dark); }
+
+/* ── Success toast ──────────────────────────────────── */
+#toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
+  background: var(--dark); color: #fff;
+  padding: 13px 20px; border-radius: 99px;
+  font-size: 13px; font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.18);
+  white-space: nowrap; z-index: 200;
+  transition: transform .3s cubic-bezier(.34,1.56,.64,1), opacity .3s;
+  opacity: 0; pointer-events: none;
+  display: flex; align-items: center; gap: 8px;
+}
+#toast.show {
+  transform: translateX(-50%) translateY(0);
+  opacity: 1;
+}
+#toast.success { background: var(--green); }
+#toast.error   { background: var(--red); }
+
+/* ── Debug log (collapsed by default) ──────────────── */
+.debug-toggle {
+  width: 100%; background: none; border: none; cursor: pointer;
+  padding: 0; margin: 0; text-align: left;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.debug-chevron { transition: transform .2s; color: var(--muted); font-size: 12px; }
+.debug-toggle.open .debug-chevron { transform: rotate(180deg); }
+#debug-wrap { display: none; padding-top: 12px; }
+#debug-panel {
+  background: #0F172A; color: #94A3B8;
+  border-radius: var(--radius-sm); padding: 12px;
+  font-family: 'Courier New', monospace; font-size: 11px;
+  max-height: 180px; overflow-y: auto;
+  white-space: pre-wrap; word-break: break-all; line-height: 1.6;
+}
+#debug-panel .ok   { color: #4ADE80; }
+#debug-panel .err  { color: #F87171; }
+#debug-panel .info { color: #60A5FA; }
+
+/* ── Spinner ────────────────────────────────────────── */
+.spinner {
+  width: 16px; height: 16px;
+  border: 2px solid rgba(255,255,255,0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin .65s linear infinite;
+  display: inline-block;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<!-- ══ Header ════════════════════════════════════════ -->
+<header>
+  <div class="header-logo">
+    <div class="icon">📦</div>
+    <div class="name">Stock<span>Scan</span></div>
+  </div>
+  <div id="conn-pill">
+    <span class="pill-dot"></span>
+    <span id="conn-label">Connecting…</span>
+  </div>
+</header>
+
+<main>
+
+<!-- ══ How to use (collapsible) ══════════════════════ -->
+<div class="card" id="how-card">
+  <div class="card-head">
+    <div class="card-head-left">
+      <div class="card-head-icon">📖</div>
+      <span class="card-title">How to use</span>
+    </div>
+    <button class="how-toggle open" id="how-toggle-btn" onclick="toggleHow()">
+      Hide <span class="chevron">▲</span>
+    </button>
+  </div>
+  <div id="how-body">
+    <div class="how-steps">
+
+      </div>
+
+      <div class="how-step">
+        <div class="step-num">1</div>
+        <div class="step-content">
+          <div class="step-title">Choose your scanner type</div>
+          <div class="step-desc">Use <strong>Camera</strong> to scan QR codes with this device's rear camera. Use <strong>Plug-in</strong> if you have a USB or Bluetooth barcode scanner connected.</div>
+        </div>
+      </div>
+
+      <div class="how-step">
+        <div class="step-num">2</div>
+        <div class="step-content">
+          <div class="step-title">Scan a product QR code</div>
+          <div class="step-desc">Point the camera at any QR code printed from the Inventory spreadsheet's <em>QR Codes</em> tab. The product details will appear automatically.</div>
+        </div>
+      </div>
+
+      <div class="how-step">
+        <div class="step-num">3</div>
+        <div class="step-content">
+          <div class="step-title">Select IN or OUT, enter quantity</div>
+          <div class="step-desc"><strong>IN</strong> = stock arriving (receiving, restocking). <strong>OUT</strong> = stock leaving (dispatch, issue, use). Enter how many units and your name.</div>
+          <span class="step-tag tag-green">Required each scan</span>
+        </div>
+      </div>
+
+      <div class="how-step">
+        <div class="step-num">4</div>
+        <div class="step-content">
+          <div class="step-title">Tap Submit — done</div>
+          <div class="step-desc">The transaction logs instantly to the Google Sheet's <em>Transactions</em> tab and the product's stock count updates automatically. Scan the next item to continue.</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- ══ Scanner card ═══════════════════════════════════ -->
+<div class="card">
+  <div class="card-head">
+    <div class="card-head-left">
+      <div class="card-head-icon">📷</div>
+      <span class="card-title">Scan product</span>
+    </div>
+  </div>
+  <div id="scan-card-body" class="card-body">
+    <!-- Left col: camera / hw box -->
+    <div id="scan-left-col">
+      <div id="reader"></div>
+      <div id="hw-box">
+        <div class="hw-icon-ring">🔌</div>
+        <div class="hw-title">Plug-in scanner ready</div>
+        <div class="hw-desc">Connect your USB or Bluetooth scanner. It acts as a keyboard — just scan any QR code and the product will load.</div>
+        <div class="hw-status" id="hw-status" onclick="focusHw()">
+          <span class="hw-dot"></span>
+          <span id="hw-text">Tap here to focus</span>
+        </div>
+        <input type="text" id="hw-input" autocomplete="off">
+      </div>
+    </div>
+    <!-- Right col: mode toggle + status -->
+    <div id="scan-right-col">
+      <div class="seg-control">
+        <button class="seg-btn active" id="mode-cam" onclick="setMode('camera')">📷 Camera</button>
+        <button class="seg-btn" id="mode-hw" onclick="setMode('hardware')">🔌 Plug-in</button>
+      </div>
+      <div id="scan-status">Point the camera at a product QR code</div>
+    </div>
+  </div>
+</div>
+
+<!-- ══ Transaction form (appears after scan) ═════════ -->
+<div class="card" id="form-card">
+  <div class="card-head">
+    <div class="card-head-left">
+      <div class="card-head-icon green">✏️</div>
+      <span class="card-title">Log transaction</span>
+    </div>
+  </div>
+  <div class="card-body">
+
+    <div class="product-badge">
+      <div class="product-badge-icon">📦</div>
+      <div>
+        <div class="product-badge-sku" id="f-sku"></div>
+        <div class="product-badge-name" id="f-product"></div>
+      </div>
+    </div>
+
+    <div class="type-seg">
+      <button class="type-btn active" id="type-in" onclick="selectType('IN')">📥 Stock IN</button>
+      <button class="type-btn" id="type-out" onclick="selectType('OUT')">📤 Stock OUT</button>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label>Quantity</label>
+        <input type="number" id="f-qty" min="1" value="1">
+      </div>
+      <div class="field">
+        <label>Your name</label>
+        <input type="text" id="f-user" placeholder="e.g. Alex">
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Reference / PO # <span style="font-weight:400;text-transform:none">(optional)</span></label>
+      <input type="text" id="f-ref" placeholder="PO number, request ID…">
+    </div>
+
+    <button class="btn btn-primary" id="submit-btn" onclick="submitTxn()">
+      Submit transaction
+    </button>
+    <button class="btn btn-outline" onclick="resetForm()">
+      Cancel — scan another item
+    </button>
+
+  </div>
+</div>
+
+
+<!-- ══ Debug log (collapsed) ════════════════════════ -->
+<div class="card">
+  <div class="card-body" style="padding:12px 16px">
+    <button class="debug-toggle" id="debug-toggle-btn" onclick="toggleDebug()">
+      <span style="font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px">Debug log</span>
+      <span class="debug-chevron">▼</span>
+    </button>
+    <div id="debug-wrap">
+      <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
+        <button class="btn btn-outline btn-sm" onclick="clearLog()">Clear</button>
+      </div>
+      <div id="debug-panel">Waiting for actions…</div>
+    </div>
+  </div>
+</div>
+
+</main>
+
+<!-- Toast -->
+<div id="toast"></div>
+
+<script>
+// ── Configuration (hardcoded — no user setup needed) ──────────────
+const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwSpZ62l1nmTRtZyJP4Q3huwShSd4oSisEcisZR6C95f5mO9oFtoLr1U9z_wpiSn-2acA/exec";
+
+// ── State ──────────────────────────────────────────────────────────
+let mode = 'camera';
+let scanner = null, scanning = false;
+let curSku = '', curName = '', curType = 'IN';
+
+// ── Debug log ──────────────────────────────────────────────────────
+function log(msg, type) {
+  const panel = document.getElementById('debug-panel');
+  const t = new Date().toLocaleTimeString();
+  const div = document.createElement('div');
+  div.className = type || 'info';
+  div.textContent = '[' + t + '] ' + msg;
+  if (panel.textContent === 'Waiting for actions…') panel.textContent = '';
+  panel.appendChild(div);
+  panel.scrollTop = panel.scrollHeight;
+}
+function clearLog() { document.getElementById('debug-panel').textContent = ''; }
+window.addEventListener('error', e => log('JS ERROR: ' + e.message + ' (line ' + e.lineno + ')', 'err'));
+log('App loaded — ' + window.location.protocol + '//' + window.location.host, 'info');
+
+// ── Toggles ────────────────────────────────────────────────────────
+function toggleHow() {
+  const body = document.getElementById('how-body');
+  const btn = document.getElementById('how-toggle-btn');
+  const open = btn.classList.toggle('open');
+  body.style.maxHeight = open ? body.scrollHeight + 'px' : '0';
+  btn.innerHTML = (open ? 'Hide' : 'Show') + ' <span class="chevron">' + (open ? '▲' : '▼') + '</span>';
+}
+function toggleDebug() {
+  const wrap = document.getElementById('debug-wrap');
+  const btn = document.getElementById('debug-toggle-btn');
+  const open = btn.classList.toggle('open');
+  wrap.style.display = open ? 'block' : 'none';
+}
+// Instructions open by default, set correct max-height after render
+window.addEventListener('DOMContentLoaded', () => {
+  const body = document.getElementById('how-body');
+  body.style.maxHeight = body.scrollHeight + 'px';
+
+  // Collapse instructions after first use (remembered in storage)
+  if (localStorage.getItem('how_seen')) {
+    toggleHow();
+  }
+});
+
+// ── Connection status pill (display only) ─────────────────────────
+function updatePill(state) {
+  const pill = document.getElementById('conn-pill');
+  const lbl  = document.getElementById('conn-label');
+  pill.className = state === 'connected' ? 'connected' : state === 'error' ? 'error' : '';
+  lbl.textContent = state === 'connected' ? 'Connected' : state === 'error' ? 'Connection error' : 'Connecting…';
+}
+
+async function checkConnection() {
+  try {
+    const r = await fetch(APPS_SCRIPT_URL, { method: 'GET', redirect: 'follow' });
+    const text = await r.text();
+    let json; try { json = JSON.parse(text); } catch(_) { json = null; }
+    if (json && json.status === 'ok') {
+      updatePill('connected');
+      log('Sheet connected — ' + json.message, 'ok');
+    } else {
+      updatePill('error');
+      log('Unexpected response from sheet: ' + text.slice(0, 80), 'err');
+    }
+  } catch (e) {
+    updatePill('error');
+    log('Connection check failed: ' + e.message, 'err');
+  }
+}
+
+// ── Scan mode ──────────────────────────────────────────────────────
+function setMode(m) {
+  mode = m;
+  document.getElementById('mode-cam').classList.toggle('active', m === 'camera');
+  document.getElementById('mode-hw').classList.toggle('active', m === 'hardware');
+  document.getElementById('reader').style.display = m === 'camera' ? 'block' : 'none';
+  document.getElementById('hw-box').style.display = m === 'hardware' ? 'flex' : 'none';
+  document.getElementById('scan-status').style.display = 'block';
+  if (m === 'camera') {
+    if (!scanning) startCamera();
+    setStatus('Point the camera at a product QR code', '');
+  } else {
+    stopCamera();
+    setStatus('Ready — scan a product now', '');
+    focusHw();
+  }
+  log('Mode: ' + m, 'info');
+}
+
+// ── Camera ─────────────────────────────────────────────────────────
+function startCamera() {
+  if (scanning) return;
+  scanner = new Html5Qrcode("reader");
+  scanner.start(
+    { facingMode: "environment" },
+    { fps: 10, qrbox: { width: 200, height: 200 } },
+    onScan, () => {}
+  ).then(() => {
+    scanning = true;
+    log('Camera started', 'ok');
+  }).catch(err => {
+    log('Camera error: ' + err, 'err');
+    setStatus('Camera unavailable — switch to Plug-in mode', 'bad');
+  });
+}
+function stopCamera() {
+  if (scanner && scanning) { scanner.stop().catch(() => {}); scanning = false; }
+}
+function onScan(text) {
+  log('QR decoded: ' + text, 'ok');
+  parseAndHandle(text);
+}
+
+// ── Hardware scanner ───────────────────────────────────────────────
+function focusHw() {
+  const inp = document.getElementById('hw-input');
+  inp.value = '';
+  inp.focus();
+  const st = document.getElementById('hw-status');
+  st.classList.add('live');
+  document.getElementById('hw-text').textContent = 'Listening — scan now';
+  log('Hardware input focused', 'info');
+}
+document.getElementById('hw-input').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter' || e.key === 'Tab') {
+    e.preventDefault();
+    const val = this.value.trim();
+    this.value = '';
+    if (val) { log('Hardware input: ' + val, 'ok'); parseAndHandle(val); }
+  }
+});
+document.addEventListener('click', function(e) {
+  if (mode === 'hardware' && document.getElementById('form-card').style.display !== 'block') {
+    document.getElementById('hw-input').focus();
+  }
+});
+
+// ── Parse and show form ────────────────────────────────────────────
+function parseAndHandle(text) {
+  const parts = text.split(':');
+  if (parts.length >= 3 && parts[0] === 'INV') {
+    handleProduct(parts[1], parts.slice(2).join(':'));
+  } else if (text) {
+    handleProduct(text, text);
+  } else {
+    setStatus('Unrecognised code — try again', 'bad');
+  }
+}
+function handleProduct(sku, name) {
+  if (mode === 'camera') stopCamera();
+  curSku = sku; curName = name;
+  document.getElementById('f-sku').textContent = sku;
+  document.getElementById('f-product').textContent = name;
+  document.getElementById('form-card').style.display = 'block';
+  setStatus('Scanned: ' + name, 'ok');
+  document.getElementById('form-card').scrollIntoView({ behavior: 'smooth' });
+
+  // Remember that user has seen the instructions
+  localStorage.setItem('how_seen', '1');
+}
+function setStatus(msg, cls) {
+  const el = document.getElementById('scan-status');
+  el.textContent = msg;
+  el.className = cls || '';
+}
+
+// ── Type toggle ────────────────────────────────────────────────────
+function selectType(t) {
+  curType = t;
+  document.getElementById('type-in').classList.toggle('active', t === 'IN');
+  document.getElementById('type-out').classList.toggle('active', t === 'OUT');
+  log('Type: ' + t, 'info');
+}
+
+// ── Submit ─────────────────────────────────────────────────────────
+async function submitTxn() {
+  const qty  = parseInt(document.getElementById('f-qty').value);
+  const user = document.getElementById('f-user').value.trim();
+  const ref  = document.getElementById('f-ref').value.trim();
+
+  if (!qty || qty < 1) { showToast('Enter a valid quantity', 'error'); return; }
+  if (!user)           { showToast('Enter your name', 'error'); return; }
+
+  const url = APPS_SCRIPT_URL;
+  const payload = {
+    sku: curSku, product: curName, type: curType,
+    quantity: qty, user: user, reference: ref,
+    timestamp: new Date().toISOString()
+  };
+  log('Submitting: ' + JSON.stringify(payload), 'info');
+
+  const btn = document.getElementById('submit-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Submitting…';
+
+  try {
+    const formData = new URLSearchParams();
+    formData.append('data', JSON.stringify(payload));
+    const r = await fetch(url, { method: 'POST', body: formData, redirect: 'follow' });
+    log('POST ' + r.status + ' — ' + r.url, 'ok');
+    const text = await r.text();
+    log('Response: ' + text.slice(0, 200), 'info');
+    let json; try { json = JSON.parse(text); } catch(_) { throw new Error('Invalid response from script'); }
+    if (json.success === false) throw new Error(json.error || 'Script error');
+    log('Success — ' + json.txnId + ', stock now: ' + json.newStock, 'ok');
+    showToast('✓ Logged — ' + json.txnId, 'success');
+    updatePill('connected');
+    resetForm();
+  } catch (err) {
+    log('Submit failed: ' + err.message, 'err');
+    showToast('Failed: ' + err.message, 'error');
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = 'Submit transaction';
+}
+
+function resetForm() {
+  curSku = ''; curName = '';
+  document.getElementById('f-qty').value = '1';
+  document.getElementById('f-ref').value = '';
+  document.getElementById('form-card').style.display = 'none';
+  selectType('IN');
+  setMode(mode);
+}
+
+// ── Toast ──────────────────────────────────────────────────────────
+function showToast(msg, type) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'show' + (type ? ' ' + type : '');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => { t.className = ''; }, 3200);
+}
+
+// ── Service worker ─────────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js')
+    .then(() => log('Service worker registered', 'ok'))
+    .catch(e => log('SW failed: ' + e.message, 'err'));
+}
+
+// ── Init ───────────────────────────────────────────────────────────
+checkConnection();
+startCamera();
+</script>
+</body>
+</html>
